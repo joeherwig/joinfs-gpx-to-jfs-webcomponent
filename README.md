@@ -117,15 +117,13 @@ Raising the frame rate (`hz`) also helps and the two compose, but smoothing atta
 size. If even a large window leaves too much swing, the limit is the interpolating spline itself; replacing it with
 a fitting (least-squares) one would denoise without blurring, and has not been done.
 
-The **ground clearance** is written into the recording as STATIC CG TO GROUND (file version 21008 and up): how far
-the recorded altitude sits above the point where the wheels touch. `0`, the default, says “the altitude written is
-the contact point” — which the on-ground clamp below makes true — and JoinFS answers by adding the clearance of
-whichever model it actually spawns, seating that model's wheels on the terrain whether it is larger or smaller
-than the one recorded.
-
-That is only honest *because* of the clamp. Before it, the clearance was added on top of a datum that could be
-metres out, which is the JoinFS source's “hovers meters above the ground”. If the spawned model still ends up too
-high, `ground-clearance="none"` writes NaN instead and JoinFS makes no ground correction at all.
+The **ground clearance** (`ground-clearance`) only matters for the older JoinFS recording layout (26.6-beta), which
+stored it per position frame as STATIC CG TO GROUND. The current JoinFS (upstream #181) neither writes nor reads that
+field and treats it as `0` — “the altitude written is the contact point” — which the on-ground clamp below makes
+true, and JoinFS answers by adding the clearance of whichever model it actually spawns. So by default nothing is
+written for it and the setting has no effect; the API option `writeStaticCg: true` produces the older layout, where
+the clearance is written (`none` writes NaN: JoinFS then makes no ground correction at all) and also lifts the
+on-ground altitude floor by that amount. Do not use it for current JoinFS: it would shift every frame by 4 bytes.
 
 The **elevation scale** multiplies every elevation read from the GPX, before anything else touches it, so climb
 rate, descent rate and max altitude scale with it too — unlike the offset below, which only shifts a wrong
@@ -282,7 +280,7 @@ A GPX only contains position, altitude and time, so:
 Little-endian, written like a .NET `BinaryWriter`; units are radians, metres and m/s.
 
 ```
-int16   version                       21008 (21005 = without static CG field, 21003 = also without ICAO strings)
+int16   version                       21008 (21005 = same layout, older version number; 21003 = also without ICAO strings)
 int32   aircraft count                1
   bool    plane
   string  callsign, nickname, model   7-bit length prefix + UTF-8
@@ -301,7 +299,10 @@ int32   object count                  0
 
 **The JoinFS build matters:** recordings written by the MSFS 2024 build contain the extra livery string, so a file
 made for one layout cannot be read by the other. The `build` setting selects the layout. Version 21005 is the first
-that stores the ICAO type. JoinFS documents the format in `docs/recording-protocol.md` of its repository.
+that stores the ICAO type. **Two layouts share version 21008:** the current JoinFS (upstream #181) writes the position
+frame as above (96 bytes with its 9-byte header); 26.6-beta appended a 4-byte STATIC CG TO GROUND float (100 bytes), which
+current JoinFS no longer reads. The version number cannot tell them apart, so this converter writes the current one.
+JoinFS documents the format in `docs/recording-protocol.md` of its repository.
 
 ## JavaScript API
 

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Recordings are written in the current JoinFS layout again: no STATIC CG TO GROUND field.** Upstream JoinFS
+  (#181, `JfsFrames.cs`) stopped writing and reading that 4-byte field per position frame but kept the file version
+  at 21008, so the older layout (26.6-beta, which this converter wrote since the 21008 change) no longer loads in
+  current JoinFS - the frames shift by 4 bytes and the recording is garbage after the first position. Position
+  frames are 96 bytes again. JoinFS reads the missing clearance as 0, which is exactly what this converter always
+  declared by default (the altitude written is the contact point, ground-clamped), so the replayed height is
+  unchanged. `ground-clearance` (and `groundClearanceM`) now has no effect on the output - and, to avoid hovering,
+  no longer raises the on-ground altitude floor either - unless the new API option `writeStaticCg: true` asks for
+  the older layout (then `0`, a value, or `null`/NaN behave as before). The converter snapshot hash changed because
+  the file is 4 bytes per position frame shorter. **Files from earlier versions of this converter need re-converting
+  to load in current JoinFS.**
+
 - **The recording now writes real angular velocity** instead of always zero. JoinFS's own playback
   (`Pos.Extrapolate` in `Sim.cs`) integrates this field to advance pitch/heading/bank in the gaps between the
   periodic updates it pulls from the interpolated track; with it always zero, the attitude JoinFS sends to the
