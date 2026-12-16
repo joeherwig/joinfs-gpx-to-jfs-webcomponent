@@ -551,20 +551,16 @@ test('position smoothing and ground clearance reach the converter', async () => 
   assert.equal($(el, 'ground-clearance'), null);
   typeInto(m.w, el, 'callsign', 'X');
   let d = await convertViaUi(m, el);
-  assert.ok(same(await blobBytes(m.w, d.blob), core({ callsign: 'X' }).data), 'defaults: 3 s smoothing, 0 m clearance, version 21008');
+  assert.ok(same(await blobBytes(m.w, d.blob), core({ callsign: 'X' }).data), 'defaults: 3 s smoothing, version 21008, current layout');
   assert.equal(decode(await blobBytes(m.w, d.blob), { fs2024: true }).version, 21008);
 
   m = mount(`<${TAG} smooth-pos="0" ground-clearance="1.2"></${TAG}>`); el = m.el();
   typeInto(m.w, el, 'callsign', 'X');
   d = await convertViaUi(m, el);
+  // the declared clearance only matters for the older layout that stores it; the current JoinFS layout ignores it
   assert.ok(same(await blobBytes(m.w, d.blob), core({ callsign: 'X', smoothPosS: 0, groundClearanceM: 1.2 }).data));
-
-  // 'none' means unknown, which makes JoinFS skip its ground correction rather than guess
-  m = mount(`<${TAG} ground-clearance="none"></${TAG}>`); el = m.el();
-  typeInto(m.w, el, 'callsign', 'X');
-  d = await convertViaUi(m, el);
-  const cg = decode(await blobBytes(m.w, d.blob), { fs2024: true }).aircraft[0].positions[0].staticCgToGround;
-  assert.ok(Number.isNaN(cg), 'ground-clearance="none" writes NaN');
+  assert.equal(decode(await blobBytes(m.w, d.blob), { fs2024: true }).aircraft[0].positions[0].staticCgToGround, undefined,
+    'no static CG field is written (current JoinFS layout)');
 
   // smoothing genuinely reduces the frame-to-frame speed step, which is what JoinFS's linear
   // interpolation turns into a visible jolt

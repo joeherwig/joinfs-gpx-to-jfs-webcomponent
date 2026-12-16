@@ -9,9 +9,11 @@ function readString(u8, dv, pos) {
 
 /**
  * @param {Uint8Array} u8
- * @param {{fs2024?: boolean}} opt  which JoinFS build layout the tail uses
+ * @param {{fs2024?: boolean, staticCg?: boolean}} opt  which JoinFS build layout the tail uses; staticCg = the older
+ *   position layout with a trailing STATIC CG TO GROUND float (26.6-beta). The current JoinFS layout has none.
  */
-function decode(u8, { fs2024 = true } = {}) {
+function decode(u8, opts = {}) {
+  const { fs2024 = true } = opts;
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.length);
   let p = 0;
   const version = dv.getInt16(p, true); p += 2;
@@ -34,7 +36,7 @@ function decode(u8, { fs2024 = true } = {}) {
         f.vel = [fl(), fl(), fl()]; f.angVel = [fl(), fl(), fl()]; f.acc = [fl(), fl(), fl()];
         f.controls = []; for (let k = 0; k < 5; k++) { f.controls.push(dv.getInt16(p, true) / 16384); p += 2; }
         f.elevation = fl(); f.ground = (dv.getUint8(p) & 1) === 1; f.flags = dv.getUint8(p); p += 1;
-        if (version >= 21008) { f.staticCgToGround = fl(); }
+        if (version >= 21008 && opts.staticCg) { f.staticCgToGround = fl(); }
         ac.positions.push(f);
       } else if (type === 11 || type === 12) {                     // Integer / Float variables
         const count = dv.getUint16(p, true); p += 2;

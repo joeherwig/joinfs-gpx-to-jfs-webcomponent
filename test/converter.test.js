@@ -99,20 +99,38 @@ test('file layout', async (t) => {
       assert.equal(d.aircraft[0].icaoType, undefined);
     }
   });
-  await t.test('version 21008 carries the static-CG field, contact point by default', () => {
-    // 0 says "the altitude written is where the wheels touch", which the on-ground clamp makes true, and JoinFS
-    // answers by adding the spawned model's own clearance so that model sits on the terrain whatever its size.
-    const d = decode(conv(pts, { ...base, jfsVersion: 21008 }).data);
+  await t.test('version 21008 is the current JoinFS layout: no static-CG field, 96-byte frames', () => {
+    // Current JoinFS (upstream #181, JfsFrames.cs) neither writes nor reads STATIC CG TO GROUND and treats it as 0,
+    // i.e. "the altitude written is where the wheels touch", which the on-ground clamp makes true.
+    const cur = conv(pts, { ...base, jfsVersion: 21008 }).data;
+    const d = decode(cur);
+    assert.ok(d.complete);
+    assert.equal(d.aircraft[0].positions[0].staticCgToGround, undefined);
+    assert.equal(decode(conv(pts, { ...base, jfsVersion: 21008, groundClearanceM: 1.2 }).data).complete, true);
+    assert.equal(conv(pts, { ...base, jfsVersion: 21008, groundClearanceM: 1.2 }).data.length, cur.length,
+      'a declared clearance changes nothing in the layout');
+  });
+  await t.test('a declared ground clearance must not lift the written altitude when the field is not written', () => {
+    // JoinFS reads the missing clearance as 0 and adds the spawned model's own, so a floor above the field would hover
+    const a = conv(pts, { ...base, jfsVersion: 21008 }).data;
+    const b = conv(pts, { ...base, jfsVersion: 21008, groundClearanceM: 1.2 }).data;
+    assert.ok(Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0, 'identical bytes with and without groundClearanceM');
+  });
+  await t.test('writeStaticCg: true produces the older 26.6-beta layout with the static-CG field', () => {
+    const o = { ...base, jfsVersion: 21008, writeStaticCg: true };
+    const d = decode(conv(pts, o).data, { staticCg: true });
     assert.ok(d.complete);
     assert.equal(d.aircraft[0].positions[0].staticCgToGround, 0);
 
-    const m = decode(conv(pts, { ...base, jfsVersion: 21008, groundClearanceM: 1.2 }).data);
+    const m = decode(conv(pts, { ...o, groundClearanceM: 1.2 }).data, { staticCg: true });
     assert.ok(Math.abs(m.aircraft[0].positions[0].staticCgToGround * 0.3048 - 1.2) < 1e-4, 'metres are written as feet');
 
     // null = unknown: JoinFS then makes no ground-clearance correction at all
-    const u = decode(conv(pts, { ...base, jfsVersion: 21008, groundClearanceM: null }).data);
+    const u = decode(conv(pts, { ...o, groundClearanceM: null }).data, { staticCg: true });
     assert.ok(Number.isNaN(u.aircraft[0].positions[0].staticCgToGround));
 
+    assert.equal(conv(pts, o).data.length - conv(pts, { ...o, writeStaticCg: false }).data.length,
+      4 * d.aircraft[0].positions.length, 'exactly 4 bytes more per position frame');
     assert.equal(decode(conv(pts, { ...base, jfsVersion: 21005 }).data).aircraft[0].positions[0].staticCgToGround, undefined,
       'older layouts have no such field');
   });
@@ -453,7 +471,7 @@ test('gear, flaps and lights', async (t) => {
   });
 });
 
-const SNAPSHOT_SHA256 = '4aa1a0b96e397c03c0cccdd949d6a2c73a1811c6e1eada3edaf990987aefaf4d';
+const SNAPSHOT_SHA256 = '1c087e4d5f45ec7908bd4b0650555b715fd06e97716ff31822640fc17f616ef5';
 
 test('asynchronous conversion (worker path)', async (t) => {
   const text = toGpx(patternFlight());
